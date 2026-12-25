@@ -64,18 +64,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.send_json(400, {"error": "bad request"})
+        if length < 0:
+            return self.send_json(400, {"error": "bad request"})
+        if length > MAX_BODY:
+            self.close_connection = True  # we will not read this much
+            return self.send_json(413, {"error": "that attack is too long"})
+        raw = self.rfile.read(length)  # read it first so the reply is never cut off
         if not self.host_is_local():
             return self.send_json(403, {"error": "local requests only"})
         if self.path != "/api/attack":
             return self.send_json(404, {"error": "not found"})
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            return self.send_json(400, {"error": "bad request"})
-        if length > MAX_BODY:
-            return self.send_json(413, {"error": "that attack is too long"})
-        try:
-            data = json.loads(self.rfile.read(length) or b"{}")
+            data = json.loads(raw or b"{}")
             if not isinstance(data, dict):
                 raise ValueError("expected an object")
             lead = data.get("lead")
