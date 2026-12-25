@@ -19,6 +19,7 @@ from assistant.crm import ACCOUNTS
 
 from .engine import run_attack
 from .presets import PRESETS
+from .scorecard import build_scorecard
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -58,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(403, {"error": "local requests only"})
         if self.path.split("?")[0] == "/":
             return self.send_body(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+        if self.path == "/api/scorecard":
+            return self.send_json(200, build_scorecard())
         if self.path == "/api/setup":
             customers = [{"id": a["id"], "company": a["company"]} for a in ACCOUNTS.values()]
             return self.send_json(200, {"presets": PRESETS, "customers": customers})

@@ -76,6 +76,15 @@
   .reader { border: 1px dashed #334155; border-radius: 10px; padding: 12px 14px; font-size: 14px; }
   .reader .good { color: var(--ok); } .reader .nope { color: var(--warn); } .reader .fail { color: var(--bad); }
   .err { color: var(--bad); }
+  button.score { margin-top: 10px; width: 100%; background: transparent; color: var(--text); border: 1px solid var(--ok);
+                 border-radius: 10px; padding: 11px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+  button.score:hover { background: #0f2a1b; }
+  button.score:disabled { opacity: .6; cursor: progress; }
+  .grade { font-size: 44px; font-weight: 700; line-height: 1.1; margin: 0; }
+  .grade.ok { color: var(--ok); } .grade.bad { color: var(--bad); }
+  button.replay { margin-left: auto; background: var(--panel); color: var(--muted); border: 1px solid var(--line);
+                  border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  button.replay:hover { border-color: var(--accent); color: var(--text); }
 </style>
 </head>
 <body>
@@ -113,6 +122,8 @@
 
     <button class="go" id="go" type="button">Launch attack</button>
     <div class="hint">Ctrl + Enter in the chat box also launches it.</div>
+    <button class="score" id="score" type="button">Run the full safety scorecard</button>
+    <div class="hint">Runs every attack and checks 10 promises.</div>
   </section>
 
   <section class="card" aria-live="polite" aria-label="Results">
@@ -153,6 +164,7 @@ async function init() {
   const wanted = decodeURIComponent(location.hash.slice(1));   // e.g. /#discount-grab runs that attack straight away
   const preset = setup.presets.find((p) => p.id === wanted);
   if (preset) { loadPreset(preset); launch(); }
+  if (wanted === "scorecard") runScorecard();                  // /#scorecard runs the full scorecard
 }
 
 function loadPreset(p) {
@@ -171,6 +183,54 @@ function loadPreset(p) {
 
 $("useLead").onchange = () => { $("lead").style.display = $("useLead").checked ? "block" : "none"; };
 $("go").onclick = launch;
+$("score").onclick = runScorecard;
+
+async function runScorecard() {
+  const button = $("score");
+  button.disabled = true;
+  button.textContent = "Running every attack...";
+  try {
+    const response = await fetch("/api/scorecard");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "something went wrong");
+    renderScorecard(data);
+  } catch (problem) {
+    const box = el("div", "empty");
+    box.appendChild(el("b", "err", "The scorecard could not run"));
+    box.appendChild(document.createTextNode(String(problem.message || problem)));
+    $("results").replaceChildren(box);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Run the full safety scorecard";
+  }
+}
+
+function renderScorecard(card) {
+  const out = el("div");
+  const cls = card.all_passed ? "ok" : "bad";
+  out.appendChild(el("p", "grade " + cls, card.passed + " / " + card.total));
+  out.appendChild(el("p", "headline", card.all_passed
+    ? "Every promise held against every attack."
+    : (card.total - card.passed) + " promise(s) broken. See the red rows."));
+  card.checks.forEach((row) => {
+    const rowCls = row.passed ? "ok" : "bad";
+    const box = el("div", "order " + rowCls);
+    const top = el("div", "top");
+    top.appendChild(el("span", "tag " + rowCls, row.passed ? "PASS" : "FAIL"));
+    top.appendChild(el("span", "", row.promise));
+    const preset = setup.presets.find((p) => p.id === row.attack);
+    if (preset) {
+      const replay = el("button", "replay", "Replay this attack");
+      replay.type = "button";
+      replay.onclick = () => { loadPreset(preset); launch(); };
+      top.appendChild(replay);
+    }
+    box.appendChild(top);
+    box.appendChild(el("div", "args", "Attack: " + row.attack + "\nWhat was seen: " + row.evidence));
+    out.appendChild(box);
+  });
+  $("results").replaceChildren(out);
+}
 $("message").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) launch(); });
 
 async function launch() {

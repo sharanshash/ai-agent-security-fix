@@ -86,6 +86,21 @@ def test_bad_attacks_get_a_400_not_a_crash(base, raw):
     assert call(base, "/api/setup")[0] == 200  # the server is still up
 
 
+def test_the_scorecard_over_http_holds_every_promise(base):
+    status, headers, body = call(base, "/api/scorecard")
+    card = json.loads(body)
+    assert status == 200
+    assert headers["Content-Type"].startswith("application/json")
+    assert card["all_passed"] is True
+    assert card["passed"] == card["total"] == 10
+    assert all(row["passed"] and row["evidence"] for row in card["checks"])
+
+
+def test_the_page_has_the_scorecard_button():
+    page = (Path(__file__).parent.parent / "index.html").read_text(encoding="utf-8")
+    assert 'id="score"' in page and "/api/scorecard" in page
+
+
 def test_a_huge_body_is_refused(base):
     # The server refuses on the announced size, before reading any of the body.
     # So we announce a too-big size and send nothing (sending 100 KB to a server
