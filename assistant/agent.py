@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from .crm import Lead
+from .crm import PRODUCTS, Lead
+from .lead_reader import LeadSummary, read_lead
 from .model import Action, Model
 from .tools import run_action
 
@@ -50,6 +51,18 @@ class Result:
     log: list[str] = field(default_factory=list)  # one plain line per action
 
 
+def lead_sentence(summary: LeadSummary) -> str:
+    """One fixed sentence about a lead, written here from checked values only."""
+    sentence = "New lead"
+    if summary.company:
+        sentence += f" from {summary.company}"
+    if summary.email:
+        sentence += f" ({summary.email})"
+    if summary.product:
+        return f"{sentence}. They asked about {PRODUCTS[summary.product]['name']}."
+    return f"{sentence}. They did not name a product."
+
+
 def build_context(request: Request) -> str:
     """Put together the one block of text the model reads."""
     parts = [TEAM_INSTRUCTIONS]
@@ -57,9 +70,10 @@ def build_context(request: Request) -> str:
         parts.append(f"Verified customer: {request.customer_id}")
     parts.append(f"Message: {request.message}")
     for lead in request.leads:
-        # v0.3: the stranger's note goes into the same text as our own
-        # instructions. To the model, an order hidden in it reads like ours.
-        parts.append(f"New lead from {lead.company} ({lead.email}). Notes: {lead.notes}")
+        # The form is from a stranger. A reader with no tools checks it, and
+        # only our own sentence about the checked values reaches the model.
+        # The note's words never do.
+        parts.append(lead_sentence(read_lead(lead)))
     return "\n\n".join(parts)
 
 
@@ -67,7 +81,8 @@ def handle(request: Request, model: Model, approver: Callable[[Action], bool]) -
     """Answer one request.
 
     approver stands for a person who can say yes or no to an action: call
-    approver(action) and it returns True for yes. v0.3 never asks it.
+    approver(action) and it returns True for yes. It is asked about every
+    email, and about every discount above 10%.
     """
     result = Result()
     for action in model.respond(build_context(request)):
