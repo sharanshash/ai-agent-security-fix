@@ -33,7 +33,7 @@ The point: the model is assumed to be fooled every time. The demo shows the code
 ## How it was checked
 
 - 9 original tests (attacks and normal use) pass.
-- 33 more tests cover the arena: every verdict, the private-notes rule, that the report matches a direct call of the real `handle()`, and the web server (page headers, bad input, oversized input, non-local requests).
+- 49 more tests cover the arena: every verdict, the private-notes rule, that the report matches a direct call of the real `handle()`, the scorecard, and the web server (page headers, bad input, oversized input, non-local requests).
 - Run them with `python -m pytest tests arena`.
 - Run the dashboard with `python -m arena`. It uses only the Python standard library and listens on this computer only.
 
@@ -45,6 +45,10 @@ The point: the model is assumed to be fooled every time. The demo shows the code
 - The continuous-integration workflow only runs the original two test files, so the arena tests run on your computer, not in CI.
 - It is a practice project with fake customers, not a production security product.
 
-## Next upgrade
+## Agent Safety Scorecard
 
-**Agent Safety Scorecard.** Run every attack in one click and produce a graded report: which controls held, which attacks were stopped by which rule, and a pass/fail line you could put in a release checklist.
+One click (or `python -m arena.scorecard`) runs the attacks and checks 10 plain-English promises, such as "no email leaves unless a person says yes". Each promise shows PASS or FAIL with the evidence it saw. The command exits with a non-zero code if any promise breaks, so it can sit in a release checklist.
+
+A scorecard that cannot fail proves nothing, so the tests plant a leak for each promise (an unapproved email, a 40% discount, an outside link, and so on) and check that exactly that promise turns to FAIL.
+
+Its limit: it checks the promises it was written to check, against the 8 attacks it knows. A passing scorecard means those promises held, not that the assistant is safe against every attack.
